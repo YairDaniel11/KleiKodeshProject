@@ -40,3 +40,45 @@ describe('assignFullPaths', () => {
     expect(ordered.map((b) => b.treeOrder)).toEqual([0, 1, 2, 3, 4])
   })
 })
+
+describe('buildTree: additional library folders merge into the primary ones', () => {
+  const cats: CategoryRow[] = [
+    { id: 1, parentId: null, title: 'תנ"ך', level: 0 },
+    { id: 2, parentId: 1, title: 'תורה', level: 1 },
+    { id: 51_000_001, parentId: null, title: 'תנ״ך', level: 0, libraryLabel: 'אישי' },
+    { id: 51_000_002, parentId: 51_000_001, title: 'תורה', level: 1, libraryLabel: 'אישי' },
+    { id: 51_000_003, parentId: 51_000_001, title: 'נביאים', level: 1, libraryLabel: 'אישי' },
+    { id: 51_000_009, parentId: null, title: 'רק אצלנו', level: 0, libraryLabel: 'אישי' },
+  ]
+  const bks: BookRow[] = [
+    { id: 10, categoryId: 2, title: 'בראשית' },
+    { id: 51_000_100, categoryId: 51_000_002, title: 'פירוש אישי', libraryLabel: 'אישי' },
+    { id: 51_000_101, categoryId: 51_000_003, title: 'ספר בנביאים', libraryLabel: 'אישי' },
+    { id: 51_000_102, categoryId: 51_000_009, title: 'ספר ייחודי', libraryLabel: 'אישי' },
+  ]
+
+  it('shows one shelf per name and keeps both libraries books in it', () => {
+    const roots = buildTree(cats, bks)
+    expect(roots.map((r) => r.title)).toEqual(['תנ"ך', 'רק אצלנו'])
+    const tanach = roots[0]!
+    expect(tanach.children.map((c) => c.title)).toEqual(['תורה', 'נביאים'])
+    expect(tanach.children[0]!.books.map((b) => b.id)).toEqual([10, 51_000_100])
+    expect(tanach.children[1]!.books.map((b) => b.id)).toEqual([51_000_101])
+  })
+
+  it('leaves a category that exists only in the additional library as it was', () => {
+    const only = buildTree(cats, bks).find((r) => r.title === 'רק אצלנו')
+    expect(only?.libraryLabel).toBe('אישי')
+    expect(only?.books.map((b) => b.id)).toEqual([51_000_102])
+  })
+
+  it('keeps each book own library label (the badge)', () => {
+    const tanach = buildTree(cats, bks)[0]!
+    expect(tanach.children[0]!.books[1]!.libraryLabel).toBe('אישי')
+  })
+
+  it('changes nothing when there is no additional library', () => {
+    const plain = buildTree(categories, rows())
+    expect(plain.map((r) => r.id)).toEqual([1])
+  })
+})

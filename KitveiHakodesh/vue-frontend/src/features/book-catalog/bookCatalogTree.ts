@@ -37,7 +37,71 @@ function customLast(a: { id: number }, b: { id: number }): number {
   return aCustom - bCustom
 }
 
-export function buildTree(categories: CategoryRow[], books: BookRow[]): CategoryNode[] {
+/** A category title as a comparison key: quote/gershayim variants dropped, spaces collapsed. */
+function categoryTitleKey(title: string): string {
+  return title.replace(/["'`׳״‘’“”]/g, '').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Folds the categories of an additional library (rows with a `libraryLabel`) into the primary
+ * library's folders of the same name, so the catalog shows ONE "תנ"ך" shelf with both
+ * libraries' books instead of two side by side. A category merges only when its parent
+ * merged too (or it is a root) and the primary library has a sibling with the same title;
+ * anything else stays where it is. The merged-away rows are dropped, their books and
+ * subfolders are re-pointed at the surviving category, and the books keep their own
+ * `libraryLabel`, so each one still shows its library badge.
+ */
+export function mergeLibraryCategories(
+  categories: CategoryRow[],
+  books: BookRow[],
+): { categories: CategoryRow[]; books: BookRow[] } {
+  if (!categories.some((c) => c.libraryLabel)) return { categories, books }
+
+  const byId = new Map<number, CategoryRow>()
+  for (const c of categories) byId.set(c.id, c)
+  const keyOf = (parentId: number | null, title: string) => `${parentId ?? 'root'}|${categoryTitleKey(title)}`
+  const primary = new Map<string, number>()
+  for (const c of categories) if (!c.libraryLabel) primary.set(keyOf(c.parentId ?? null, c.title), c.id)
+
+  const target = new Map<number, number>()
+  const resolve = (c: CategoryRow): number => {
+    const known = target.get(c.id)
+    if (known !== undefined) return known
+    target.set(c.id, c.id) // cycle guard
+    let result = c.id
+    if (c.libraryLabel) {
+      let parentTarget: number | null = null
+      let parentKnown = true
+      if (c.parentId != null) {
+        const parent = byId.get(c.parentId)
+        if (parent) parentTarget = resolve(parent)
+        else parentKnown = false
+      }
+      if (parentKnown) result = primary.get(keyOf(parentTarget, c.title)) ?? c.id
+    }
+    target.set(c.id, result)
+    return result
+  }
+
+  let merged = 0
+  for (const c of categories) if (resolve(c) !== c.id) merged++
+  if (merged === 0) return { categories, books }
+
+  const outCategories: CategoryRow[] = []
+  for (const c of categories) {
+    if (target.get(c.id) !== c.id) continue
+    const parentId = c.parentId == null ? c.parentId : (target.get(c.parentId) ?? c.parentId)
+    outCategories.push(parentId === c.parentId ? c : { ...c, parentId })
+  }
+  const outBooks = books.map((b) => {
+    const to = target.get(b.categoryId)
+    return to !== undefined && to !== b.categoryId ? { ...b, categoryId: to } : b
+  })
+  return { categories: outCategories, books: outBooks }
+}
+
+export function buildTree(rawCategories: CategoryRow[], rawBooks: BookRow[]): CategoryNode[] {
+  const { categories, books } = mergeLibraryCategories(rawCategories, rawBooks)
   const map = new Map<number, CategoryNode>()
   for (const cat of categories) map.set(cat.id, { ...cat, children: [], books: [] })
 
