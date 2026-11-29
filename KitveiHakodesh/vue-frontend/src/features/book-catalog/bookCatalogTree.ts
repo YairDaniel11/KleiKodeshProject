@@ -63,6 +63,21 @@ export function mergeLibraryCategories(
   const primary = new Map<string, number>()
   for (const c of categories) if (!c.libraryLabel) primary.set(keyOf(c.parentId ?? null, c.title), c.id)
 
+  // A root of an additional library named "X Y" with no primary root of that name goes under the
+  // primary root X's folder Y: the Otzaria-shaped library keeps "תלמוד בבלי" at the top, the
+  // primary library nests it as "תלמוד" ← "בבלי".
+  const primaryRoots = categories.filter((c) => !c.libraryLabel && c.parentId == null)
+  const underSplitRoot = (title: string): number | undefined => {
+    const key = categoryTitleKey(title)
+    for (const root of primaryRoots) {
+      const head = categoryTitleKey(root.title)
+      if (!key.startsWith(head + ' ')) continue
+      const hit = primary.get(keyOf(root.id, key.slice(head.length + 1)))
+      if (hit !== undefined) return hit
+    }
+    return undefined
+  }
+
   const target = new Map<number, number>()
   const resolve = (c: CategoryRow): number => {
     const known = target.get(c.id)
@@ -77,7 +92,11 @@ export function mergeLibraryCategories(
         if (parent) parentTarget = resolve(parent)
         else parentKnown = false
       }
-      if (parentKnown) result = primary.get(keyOf(parentTarget, c.title)) ?? c.id
+      if (parentKnown)
+        result =
+          primary.get(keyOf(parentTarget, c.title)) ??
+          (c.parentId == null ? underSplitRoot(c.title) : undefined) ??
+          c.id
     }
     target.set(c.id, result)
     return result

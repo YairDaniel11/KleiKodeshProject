@@ -82,3 +82,34 @@ describe('buildTree: additional library folders merge into the primary ones', ()
     expect(plain.map((r) => r.id)).toEqual([1])
   })
 })
+
+describe('buildTree: an additional-library root "X Y" goes under the primary X / Y', () => {
+  const cats: CategoryRow[] = [
+    { id: 12, parentId: null, title: 'תלמוד', level: 0 },
+    { id: 13, parentId: 12, title: 'בבלי', level: 1 },
+    { id: 14, parentId: 13, title: 'ראשונים', level: 2 },
+    { id: 20, parentId: 12, title: 'ירושלמי', level: 1 },
+    { id: 51_000_080, parentId: null, title: 'תלמוד בבלי', level: 0, libraryLabel: 'אישי' },
+    { id: 51_000_081, parentId: 51_000_080, title: 'ראשונים', level: 1, libraryLabel: 'אישי' },
+    { id: 51_000_082, parentId: 51_000_080, title: 'מערכות ועניינים', level: 1, libraryLabel: 'אישי' },
+    { id: 51_000_192, parentId: null, title: 'תלמוד ירושלמי', level: 0, libraryLabel: 'אישי' },
+    { id: 51_000_300, parentId: null, title: 'תלמוד נוסף', level: 0, libraryLabel: 'אישי' },
+  ]
+  const bks: BookRow[] = [
+    { id: 1, categoryId: 14, title: 'רשי' },
+    { id: 51_000_500, categoryId: 51_000_081, title: 'ראשון אישי', libraryLabel: 'אישי' },
+    { id: 51_000_501, categoryId: 51_000_082, title: 'ערך אישי', libraryLabel: 'אישי' },
+    { id: 51_000_502, categoryId: 51_000_192, title: 'ירושלמי אישי', libraryLabel: 'אישי' },
+  ]
+
+  it('nests the personal Bavli and Yerushalmi roots under the one Talmud folder', () => {
+    const roots = buildTree(cats, bks)
+    expect(roots.map((r) => r.title)).toEqual(['תלמוד', 'תלמוד נוסף'])
+    const talmud = roots[0]!
+    expect(talmud.children.map((c) => c.title)).toEqual(['בבלי', 'ירושלמי'])
+    const bavli = talmud.children[0]!
+    expect(bavli.children.map((c) => c.title)).toEqual(['ראשונים', 'מערכות ועניינים'])
+    expect(bavli.children[0]!.books.map((b) => b.id)).toEqual([1, 51_000_500])
+    expect(talmud.children[1]!.books.map((b) => b.id)).toEqual([51_000_502])
+  })
+})
